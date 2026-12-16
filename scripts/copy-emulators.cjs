@@ -69,6 +69,23 @@ for (const [from, to] of Object.entries(menuPatches)) {
   if (bundle.split(from).length !== 2) throw new Error(`EmulatorJS menu bar code changed, cannot find ${from}`);
   bundle = bundle.replace(from, to);
 }
+// The app never contacts EmulatorJS's servers. Every core is bundled, so its fallback that downloads
+// a missing core from the EmulatorJS CDN (executable code from the internet, which App Store rule
+// 2.5.2 forbids) goes; so does the update check that runs whenever the page host is "localhost",
+// which inside the iOS and Android web views it always is.
+const networkPatches = {
+  "    checkForUpdates() {\n": "    checkForUpdates() {\n        return; // NostaljiBox: no update check against the EmulatorJS CDN\n",
+  'fetch("https://cdn.emulatorjs.org/stable/data/version.json")': 'fetch("data:,")',
+  "res = await this.downloadFile(`https://cdn.emulatorjs.org/${version}/data/${corePath}`,":
+    "res = await this.downloadFile(corePath, // NostaljiBox: no core downloads from the EmulatorJS CDN\n",
+};
+for (const [from, to] of Object.entries(networkPatches)) {
+  if (bundle.split(from).length !== 2) throw new Error(`EmulatorJS network code changed, cannot find ${from}`);
+  bundle = bundle.replace(from, to);
+}
+if (/fetch\(\s*["'`]https:\/\/cdn\.emulatorjs\.org|downloadFile\(\s*`https:\/\/cdn\.emulatorjs\.org/.test(bundle)) {
+  throw new Error("EmulatorJS still downloads from cdn.emulatorjs.org");
+}
 fs.writeFileSync(path.join(out, "emulator.min.js"), bundle);
 fs.copyFileSync(path.join(out, "emulator.css"), path.join(out, "emulator.min.css"));
 console.log(`copied EmulatorJS + ${cores.length} cores to public/ejs`);
